@@ -239,7 +239,11 @@ test('every CSS color keyword is accepted', t => {
   const systemColors = `AccentColor AccentColorText ActiveText ButtonBorder
     ButtonFace ButtonText Canvas CanvasText Field FieldText GrayText Highlight
     HighlightText LinkText Mark MarkText SelectedItem SelectedItemText
-    VisitedText`.split(/\s+/)
+    VisitedText ActiveBorder ActiveCaption AppWorkspace Background
+    ButtonHighlight ButtonShadow CaptionText InactiveBorder InactiveCaption
+    InactiveCaptionText InfoBackground InfoText Menu MenuText Scrollbar
+    ThreeDDarkShadow ThreeDFace ThreeDHighlight ThreeDLightShadow ThreeDShadow
+    Window WindowFrame WindowText`.split(/\s+/)
 
   for (const color of [
     ...Object.keys(namedColors),
@@ -281,3 +285,61 @@ test('an unprefixed side keyword keeps naming where the gradient ends', t => {
     'linear-gradient(to top, red, blue)'
   )
 })
+
+const offsetsOf = svg =>
+  [...svg.matchAll(/offset="([^"]+)"/g)].map(([, offset]) => offset)
+
+test('color stop positions follow the CSS fix-up rules', t => {
+  for (const [stops, offsets] of [
+    ['red 90%, blue 100%', ['90%', '100%']],
+    ['red, lime, blue', ['0%', '50%', '100%']],
+    ['red 20%, lime, blue', ['20%', '60%', '100%']],
+    ['red, lime, blue 50%', ['0%', '25%', '50%']],
+    ['red, lime 10%, blue, white', ['0%', '10%', '55%', '100%']],
+    ['red 60%, lime 40%, blue', ['60%', '60%', '100%']],
+    ['red 10% 30%, blue', ['10%', '30%', '100%']],
+    ['red 0px, blue 100%', ['0%', '100%']]
+  ]) {
+    const svg = svgLinearGradient(`linear-gradient(${stops})`)
+    t.deepEqual(offsetsOf(svg), offsets, stops)
+  }
+})
+
+test('a double position repeats the color', t => {
+  const svg = svgLinearGradient('linear-gradient(red 10% 30%, blue)')
+  t.deepEqual(stopsOf(svg), ['red 1', 'red 1', 'blue 1'])
+})
+
+test('positions outside the box extend the gradient line', t => {
+  for (const [stops, vector, offsets] of [
+    ['red, blue 200%', ['0%', '0%', '200%', '0%'], ['0%', '100%']],
+    ['red -100%, blue', ['-100%', '0%', '100%', '0%'], ['0%', '100%']],
+    [
+      'red -50%, lime 50%, blue 150%',
+      ['-50%', '0%', '150%', '0%'],
+      ['0%', '50%', '100%']
+    ]
+  ]) {
+    const svg = svgLinearGradient(`linear-gradient(to right, ${stops})`)
+    const { x1, y1, x2, y2 } = vectorOf(svg)
+    t.deepEqual([x1, y1, x2, y2], vector, stops)
+    t.deepEqual(offsetsOf(svg), offsets, stops)
+  }
+
+  const vertical = svgLinearGradient('linear-gradient(red -100%, blue 200%)')
+  t.deepEqual(vectorOf(vertical), {
+    x1: '0%',
+    y1: '-100%',
+    x2: '0%',
+    y2: '200%'
+  })
+})
+
+for (const position of ['10px', '2em', 'calc(10% + 1px)', 'top']) {
+  test(`throw an error for a color stop position it cannot draw: ${position}`, t => {
+    t.throws(
+      () => svgLinearGradient(`linear-gradient(red ${position}, blue)`),
+      { instanceOf: GradientError, message: /Unsupported color stop position/ }
+    )
+  })
+}

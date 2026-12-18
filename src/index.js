@@ -55,7 +55,30 @@ const SYSTEM_COLORS = [
   'marktext',
   'selecteditem',
   'selecteditemtext',
-  'visitedtext'
+  'visitedtext',
+  'activeborder',
+  'activecaption',
+  'appworkspace',
+  'background',
+  'buttonhighlight',
+  'buttonshadow',
+  'captiontext',
+  'inactiveborder',
+  'inactivecaption',
+  'inactivecaptiontext',
+  'infobackground',
+  'infotext',
+  'menu',
+  'menutext',
+  'scrollbar',
+  'threeddarkshadow',
+  'threedface',
+  'threedhighlight',
+  'threedlightshadow',
+  'threedshadow',
+  'window',
+  'windowframe',
+  'windowtext'
 ]
 
 const COLOR_KEYWORDS = new Set([
@@ -168,6 +191,69 @@ const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
     )
 }
 
+const toOffset = ({ type, value }) => {
+  const offset = Number(value)
+  if (type === '%' || offset === 0) return offset
+  throw new GradientError({
+    message: `Unsupported color stop position: ${value} (${type})`
+  })
+}
+
+const toPositionedStops = colorStops =>
+  colorStops.reduce((acc, colorStop) => {
+    const offsets = [colorStop.length, colorStop.length2]
+      .filter(Boolean)
+      .map(toOffset)
+
+    return acc.concat(
+      offsets.length
+        ? offsets.map(offset => ({ colorStop, offset }))
+        : { colorStop }
+    )
+  }, [])
+
+const resolveOffsets = stops => {
+  const offsets = stops.map(({ offset }) => offset)
+  const last = offsets.length - 1
+  if (offsets[0] === undefined) offsets[0] = 0
+  if (offsets[last] === undefined) offsets[last] = 100
+
+  let previous = 0
+  for (let index = 1; index <= last; index++) {
+    if (offsets[index] === undefined) continue
+    offsets[index] = Math.max(offsets[index], offsets[previous])
+    const gap = index - previous
+    const distance = offsets[index] - offsets[previous]
+    for (let step = 1; step < gap; step++) {
+      offsets[previous + step] = offsets[previous] + (step / gap) * distance
+    }
+    previous = index
+  }
+
+  return offsets
+}
+
+const fitGradientLine = ({ x1, y1, x2, y2 }, offsets) => {
+  const start = Math.min(0, offsets[0])
+  const end = Math.max(100, offsets[offsets.length - 1])
+  if (start === 0 && end === 100) return { line: { x1, y1, x2, y2 }, offsets }
+
+  const pointAt = (from, to, offset) =>
+    parseFloat(from) +
+    ((parseFloat(to) - parseFloat(from)) * offset) / 100 +
+    '%'
+
+  return {
+    line: {
+      x1: pointAt(x1, x2, start),
+      y1: pointAt(y1, y2, start),
+      x2: pointAt(x1, x2, end),
+      y2: pointAt(y1, y2, end)
+    },
+    offsets: offsets.map(offset => ((offset - start) / (end - start)) * 100)
+  }
+}
+
 const toStopPaint = ({ type, value }) => {
   switch (type) {
     case 'rgb':
@@ -194,16 +280,21 @@ module.exports = (css, props = {}) => {
   if (!css) return "<linearGradient id='lgrad' />"
 
   const { orientation, colorStops } = gradientParser(css)
-  const { x1, x2, y1, y2 } = positionsForOrientation(orientation)
+  const stops = toPositionedStops(colorStops)
+  const { line, offsets } = fitGradientLine(
+    positionsForOrientation(orientation),
+    resolveOffsets(stops)
+  )
+  const { x1, x2, y1, y2 } = line
 
-  const getColorStops = (colorStop, index) => {
-    const offset = (index / (colorStops.length - 1)) * 100 + '%'
+  const getColorStops = ({ colorStop }, index) => {
+    const offset = offsets[index] + '%'
     const { stopColor, stopOpacity = 1 } = toStopPaint(colorStop)
 
     return `<stop offset="${offset}" style="stop-color:${stopColor};stop-opacity:${stopOpacity}" />`
   }
 
-  const linearGradient = `<linearGradient id="lgrad" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${colorStops
+  const linearGradient = `<linearGradient id="lgrad" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops
     .map(getColorStops)
     .join('')}</linearGradient>`
 
