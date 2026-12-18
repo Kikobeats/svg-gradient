@@ -90,6 +90,8 @@ const COLOR_KEYWORDS = new Set([
 
 const MIN_COLOR_STOPS = 2
 
+const MAX_STOP_POSITION = 1e6
+
 const toStandardSides = (_, opening, sides) => {
   const endSides = sides
     .toLowerCase()
@@ -164,36 +166,44 @@ const positionsForSide = side => {
   return positions
 }
 
-const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
-  const positions = {
-    x1: '0%',
-    x2: '0%',
-    y1: '0%',
-    y2: '0%'
+const positionsForAngle = ({ value, unit }) => {
+  const degrees = value * DEGREES_PER_UNIT[unit]
+  if (!Number.isFinite(degrees)) {
+    throw new GradientError({ message: `Invalid orientation value: ${value}` })
   }
 
-  if (orientation.type === 'angular') {
-    const degrees = orientation.value * DEGREES_PER_UNIT[orientation.unit]
-    const anglePI = degrees * (Math.PI / 180)
-    positions.x1 = Math.round(50 + Math.sin(anglePI + Math.PI) * 50) + '%'
-    positions.y1 = Math.round(50 + Math.cos(anglePI) * 50) + '%'
-    positions.x2 = Math.round(50 + Math.sin(anglePI) * 50) + '%'
-    positions.y2 = Math.round(50 + Math.cos(anglePI + Math.PI) * 50) + '%'
-    return positions
+  const radians = degrees * (Math.PI / 180)
+  const sin = Math.sin(radians)
+  const cos = Math.cos(radians)
+  const length = Math.abs(sin) + Math.abs(cos)
+  const percentage = direction => Math.round(50 + direction * length * 50) + '%'
+
+  return {
+    x1: percentage(-sin),
+    y1: percentage(cos),
+    x2: percentage(sin),
+    y2: percentage(-cos)
   }
+}
+
+const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
+  if (orientation.type === 'angular') return positionsForAngle(orientation)
 
   return orientation.value
     .toLowerCase()
     .split(' ')
-    .reduce(
-      (acc, side) => Object.assign(acc, positionsForSide(side)),
-      positions
-    )
+    .reduce((acc, side) => Object.assign(acc, positionsForSide(side)), {
+      x1: '0%',
+      x2: '0%',
+      y1: '0%',
+      y2: '0%'
+    })
 }
 
 const toOffset = ({ type, value }) => {
   const offset = Number(value)
-  if (type === '%' || offset === 0) return offset
+  const isPercentage = type === '%' && Math.abs(offset) <= MAX_STOP_POSITION
+  if (isPercentage || offset === 0) return offset
   throw new GradientError({
     message: `Unsupported color stop position: ${value} (${type})`
   })
@@ -205,11 +215,9 @@ const toPositionedStops = colorStops =>
       .filter(Boolean)
       .map(toOffset)
 
-    return acc.concat(
-      offsets.length
-        ? offsets.map(offset => ({ colorStop, offset }))
-        : { colorStop }
-    )
+    if (!offsets.length) acc.push({ colorStop })
+    for (const offset of offsets) acc.push({ colorStop, offset })
+    return acc
   }, [])
 
 const resolveOffsets = stops => {

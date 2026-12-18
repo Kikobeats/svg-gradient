@@ -343,3 +343,44 @@ for (const position of ['10px', '2em', 'calc(10% + 1px)', 'top']) {
     )
   })
 }
+
+test('an angle reaches the corners like CSS does', t => {
+  for (const [angle, expected] of [
+    ['45deg', ['0%', '100%', '100%', '0%']],
+    ['135deg', ['0%', '0%', '100%', '100%']],
+    ['225deg', ['100%', '0%', '0%', '100%']],
+    ['30deg', ['16%', '109%', '84%', '-9%']],
+    ['-90deg', ['100%', '50%', '0%', '50%']]
+  ]) {
+    const { x1, y1, x2, y2 } = vectorOf(
+      svgLinearGradient(`linear-gradient(${angle}, red, blue)`)
+    )
+    t.deepEqual([x1, y1, x2, y2], expected, angle)
+  }
+})
+
+test('the largest stop position still draws finite coordinates', t => {
+  const svg = svgLinearGradient('linear-gradient(red, blue 1000000%)')
+  t.is(vectorOf(svg).y2, '1000000%')
+  t.notRegex(
+    svgLinearGradient('linear-gradient(red -1000000%, blue 1000000%)'),
+    /Infinity|NaN/
+  )
+})
+
+for (const huge of ['1000001%', '-1000001%', `1${'0'.repeat(400)}%`]) {
+  test(`throw an error for a huge stop position: ${huge.slice(0, 12)}`, t => {
+    t.throws(() => svgLinearGradient(`linear-gradient(red, blue ${huge})`), {
+      instanceOf: GradientError,
+      message: /Unsupported color stop position/
+    })
+  })
+}
+
+test('throw an error for an angle too large to draw', t => {
+  t.throws(
+    () =>
+      svgLinearGradient(`linear-gradient(1${'0'.repeat(400)}deg, red, blue)`),
+    { instanceOf: GradientError, message: /Invalid orientation value/ }
+  )
+})
