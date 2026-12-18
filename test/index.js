@@ -258,3 +258,33 @@ test('every CSS color keyword is accepted', t => {
     t.is(stopsOf(svg)[0], `${color} 1`)
   }
 })
+
+test('a vendor prefixed corner names the corner the gradient starts at', t => {
+  for (const [legacy, standard] of [
+    ['left top', 'to right bottom'],
+    ['top left', 'to right bottom'],
+    ['BOTTOM  Right', 'to top left'],
+    ['right\nbottom', 'to left top']
+  ]) {
+    assertSameVector(
+      t,
+      `-webkit-linear-gradient(${legacy}, red, blue)`,
+      `linear-gradient(${standard}, red, blue)`
+    )
+  }
+})
+
+test('throw an error for a vendor prefixed corner of opposite sides', t => {
+  t.throws(
+    () => svgLinearGradient('-webkit-linear-gradient(top bottom, red, blue)'),
+    { instanceOf: GradientError }
+  )
+})
+
+test('an unprefixed side keyword keeps naming where the gradient ends', t => {
+  assertSameVector(
+    t,
+    'linear-gradient(top, red, blue)',
+    'linear-gradient(to top, red, blue)'
+  )
+})

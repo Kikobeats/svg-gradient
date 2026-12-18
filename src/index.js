@@ -31,7 +31,10 @@ const DEGREES_PER_UNIT = {
 
 const ANGLE_UNIT = /[\d.](deg|grad|rad|turn)\b/gi
 
-const LEGACY_SYNTAX = /^\s*-(webkit|moz|o|ms)-linear-gradient\s*\((?!\s*to\s)/i
+const VENDOR_PREFIX = /^-(webkit|moz|o|ms)-/i
+
+const LEGACY_SIDES =
+  /^(-(?:webkit|moz|o|ms)-linear-gradient ?\( ?)((?:top|right|bottom|left)(?: (?:top|right|bottom|left))?)/i
 
 const SYSTEM_COLORS = [
   'accentcolor',
@@ -64,14 +67,24 @@ const COLOR_KEYWORDS = new Set([
 
 const MIN_COLOR_STOPS = 2
 
+const toStandardSides = (_, opening, sides) => {
+  const endSides = sides
+    .toLowerCase()
+    .split(' ')
+    .map(side => OPPOSITE_SIDES[side])
+  return `${opening}to ${endSides.join(' ')}`
+}
+
 const normalizeCss = css =>
   String(css)
+    .trim()
     .replace(/\s+/g, ' ')
     .replace(ANGLE_UNIT, angle => angle.toLowerCase())
+    .replace(LEGACY_SIDES, toStandardSides)
 
 const parseGradients = css => {
   try {
-    return GradientParser.parse(normalizeCss(css))
+    return GradientParser.parse(css)
   } catch (cause) {
     throw new GradientError({
       message: 'Invalid CSS gradient',
@@ -92,13 +105,15 @@ const isDrawable = gradients =>
   gradients[0].colorStops.length >= MIN_COLOR_STOPS &&
   gradients[0].colorStops.every(isDrawableColor)
 
-const fromLegacyOrientation = ({ type, value, unit }) =>
-  type === 'angular'
-    ? { type, value: 90 - value * DEGREES_PER_UNIT[unit], unit: 'deg' }
-    : { type, value: OPPOSITE_SIDES[value.toLowerCase()] || value }
+const fromLegacyAngle = ({ type, value, unit }) => ({
+  type,
+  value: 90 - value * DEGREES_PER_UNIT[unit],
+  unit: 'deg'
+})
 
 const gradientParser = css => {
-  const gradients = parseGradients(css)
+  const normalizedCss = normalizeCss(css)
+  const gradients = parseGradients(normalizedCss)
   if (!isDrawable(gradients)) {
     throw new GradientError({
       message:
@@ -107,10 +122,13 @@ const gradientParser = css => {
   }
 
   const { orientation, colorStops } = gradients[0]
-  const isLegacy = orientation && LEGACY_SYNTAX.test(css)
+  const isLegacyAngle =
+    orientation &&
+    orientation.type === 'angular' &&
+    VENDOR_PREFIX.test(normalizedCss)
 
   return {
-    orientation: isLegacy ? fromLegacyOrientation(orientation) : orientation,
+    orientation: isLegacyAngle ? fromLegacyAngle(orientation) : orientation,
     colorStops
   }
 }
