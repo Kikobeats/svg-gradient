@@ -31,7 +31,7 @@ const DEGREES_PER_UNIT = {
 
 const ANGLE_UNIT = /[\d.](deg|grad|rad|turn)\b/gi
 
-const LEGACY_SYNTAX = /^\s*-(webkit|moz|o|ms)-linear-gradient\((?!\s*to\s)/i
+const LEGACY_SYNTAX = /^\s*-(webkit|moz|o|ms)-linear-gradient\s*\((?!\s*to\s)/i
 
 const SYSTEM_COLORS = [
   'accentcolor',

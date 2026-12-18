@@ -2,6 +2,8 @@
 
 const test = require('ava').default
 
+const namedColors = require('color-name')
+
 const svgLinearGradient = require('../src')
 
 const { GradientError } = require('../src')
@@ -231,3 +233,28 @@ for (const css of [
     t.throws(() => svgLinearGradient(css), { instanceOf: GradientError })
   })
 }
+
+test('a vendor prefixed direction tolerates surrounding whitespace', t => {
+  assertSameVector(
+    t,
+    ' \n -webkit-linear-gradient (top, red, blue)',
+    'linear-gradient(to bottom, red, blue)'
+  )
+})
+
+test('every CSS color keyword is accepted', t => {
+  const systemColors = `AccentColor AccentColorText ActiveText ButtonBorder
+    ButtonFace ButtonText Canvas CanvasText Field FieldText GrayText Highlight
+    HighlightText LinkText Mark MarkText SelectedItem SelectedItemText
+    VisitedText`.split(/\s+/)
+
+  for (const color of [
+    ...Object.keys(namedColors),
+    ...systemColors,
+    'transparent',
+    'currentColor'
+  ]) {
+    const svg = svgLinearGradient(`linear-gradient(${color}, blue)`)
+    t.is(stopsOf(svg)[0], `${color} 1`)
+  }
+})
