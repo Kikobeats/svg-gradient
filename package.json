@@ -30,6 +30,7 @@
     "svg"
   ],
   "dependencies": {
+    "color-name": "~1.1.4",
     "gradient-parser": "~1.2.0",
     "whoops": "~5.1.0"
   },

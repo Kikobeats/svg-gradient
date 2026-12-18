@@ -107,3 +107,127 @@ for (const css of [
     t.true(error instanceof GradientError)
   })
 }
+
+const stopsOf = svg =>
+  [...svg.matchAll(/stop-color:([^;]+);stop-opacity:([^"]+)"/g)].map(
+    ([, color, opacity]) => `${color} ${opacity}`
+  )
+
+const assertSameVector = (t, css, expected) =>
+  t.deepEqual(
+    vectorOf(svgLinearGradient(css)),
+    vectorOf(svgLinearGradient(expected)),
+    css
+  )
+
+test('any run of whitespace separates the words of a direction', t => {
+  for (const direction of [
+    'to  top right',
+    'to top  right',
+    'to\n\ttop\nright'
+  ]) {
+    const svg = svgLinearGradient(`linear-gradient(${direction}, red, blue)`)
+    t.deepEqual(stopsOf(svg), ['red 1', 'blue 1'], direction)
+    t.deepEqual(vectorOf(svg), {
+      x1: '0%',
+      y1: '100%',
+      x2: '100%',
+      y2: '0%'
+    })
+  }
+})
+
+test('every angle unit is converted to degrees', t => {
+  for (const angle of [
+    '100grad',
+    '1.5707963rad',
+    '0.25turn',
+    '90DEG',
+    '.25TURN'
+  ]) {
+    assertSameVector(
+      t,
+      `linear-gradient(${angle}, red, blue)`,
+      'linear-gradient(90deg, red, blue)'
+    )
+  }
+})
+
+test('a vendor prefixed direction names where the gradient starts', t => {
+  for (const [legacy, standard] of [
+    ['top', 'to bottom'],
+    ['bottom', 'to top'],
+    ['left', 'to right'],
+    ['RIGHT', 'to left'],
+    ['0deg', '90deg'],
+    ['90deg', '0deg'],
+    ['0.25turn', '0deg']
+  ]) {
+    for (const prefix of ['webkit', 'moz', 'o', 'ms']) {
+      assertSameVector(
+        t,
+        `-${prefix}-linear-gradient(${legacy}, red, blue)`,
+        `linear-gradient(${standard}, red, blue)`
+      )
+    }
+  }
+})
+
+test('a vendor prefixed gradient keeps the default and "to" directions', t => {
+  assertSameVector(
+    t,
+    '-webkit-linear-gradient(red, blue)',
+    'linear-gradient(red, blue)'
+  )
+  for (const direction of ['to top', ' TO top']) {
+    assertSameVector(
+      t,
+      `-webkit-linear-gradient(${direction}, red, blue)`,
+      'linear-gradient(to top, red, blue)'
+    )
+  }
+})
+
+test('throw an error for a vendor prefixed center direction', t => {
+  t.throws(
+    () => svgLinearGradient('-webkit-linear-gradient(center, red, blue)'),
+    {
+      instanceOf: GradientError,
+      message: 'Invalid orientation value: center'
+    }
+  )
+})
+
+test('every color notation keeps its color and opacity', t => {
+  for (const [color, stop] of [
+    ['#f00', '#f00 1'],
+    ['rgb(1, 2, 3)', 'rgb(1,2,3) 1'],
+    ['rgb(1 2 3 / 0.5)', 'rgb(1,2,3) 0.5'],
+    ['rgba(1, 2, 3)', 'rgb(1,2,3) 1'],
+    ['rgba(1, 2, 3, .5)', 'rgb(1,2,3) 0.5'],
+    ['hsl(120, 50%, 25%)', 'hsl(120,50%,25%) 1'],
+    ['hsl(120 50% 25% / 0.5)', 'hsl(120,50%,25%) 0.5'],
+    ['hsla(120, 50%, 25%)', 'hsl(120,50%,25%) 1'],
+    ['hsla(120, 50%, 25%, 0.5)', 'hsl(120,50%,25%) 0.5'],
+    ['RebeccaPurple', 'RebeccaPurple 1'],
+    ['transparent', 'transparent 1'],
+    ['currentColor', 'currentColor 1'],
+    ['CanvasText', 'CanvasText 1']
+  ]) {
+    const svg = svgLinearGradient(`linear-gradient(${color}, blue)`)
+    t.deepEqual(stopsOf(svg), [stop, 'blue 1'], color)
+  }
+})
+
+for (const css of [
+  'linear-gradient(var(--brand), blue)',
+  'linear-gradient(red, blu)',
+  'linear-gradient(constructor, blue)',
+  '   '
+]) {
+  test(`throw an error for a gradient it cannot draw: ${JSON.stringify(
+    css
+  )}`, t => {
+    t.throws(() => svgLinearGradient(css), { instanceOf: GradientError })
+  })
+}

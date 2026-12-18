@@ -1,6 +1,7 @@
 'use strict'
 
 const GradientParser = require('gradient-parser')
+const namedColors = require('color-name')
 const whoops = require('whoops')
 
 const GradientError = whoops('GradientError')
@@ -14,11 +15,63 @@ const SIDE_POSITIONS = {
   bottom: { y2: '100%' }
 }
 
+const OPPOSITE_SIDES = {
+  left: 'right',
+  top: 'bottom',
+  right: 'left',
+  bottom: 'top'
+}
+
+const DEGREES_PER_UNIT = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360
+}
+
+const ANGLE_UNIT = /[\d.](deg|grad|rad|turn)\b/gi
+
+const LEGACY_SYNTAX = /^\s*-(webkit|moz|o|ms)-linear-gradient\((?!\s*to\s)/i
+
+const SYSTEM_COLORS = [
+  'accentcolor',
+  'accentcolortext',
+  'activetext',
+  'buttonborder',
+  'buttonface',
+  'buttontext',
+  'canvas',
+  'canvastext',
+  'field',
+  'fieldtext',
+  'graytext',
+  'highlight',
+  'highlighttext',
+  'linktext',
+  'mark',
+  'marktext',
+  'selecteditem',
+  'selecteditemtext',
+  'visitedtext'
+]
+
+const COLOR_KEYWORDS = new Set([
+  ...Object.keys(namedColors),
+  ...SYSTEM_COLORS,
+  'currentcolor',
+  'transparent'
+])
+
 const MIN_COLOR_STOPS = 2
+
+const normalizeCss = css =>
+  String(css)
+    .replace(/\s+/g, ' ')
+    .replace(ANGLE_UNIT, angle => angle.toLowerCase())
 
 const parseGradients = css => {
   try {
-    return GradientParser.parse(css)
+    return GradientParser.parse(normalizeCss(css))
   } catch (cause) {
     throw new GradientError({
       message: 'Invalid CSS gradient',
@@ -27,10 +80,22 @@ const parseGradients = css => {
   }
 }
 
+const isDrawableColor = ({ type, value }) => {
+  if (type === 'var') return false
+  if (type === 'literal') return COLOR_KEYWORDS.has(value.toLowerCase())
+  return true
+}
+
 const isDrawable = gradients =>
   gradients.length === 1 &&
   gradients[0].type === 'linear-gradient' &&
-  gradients[0].colorStops.length >= MIN_COLOR_STOPS
+  gradients[0].colorStops.length >= MIN_COLOR_STOPS &&
+  gradients[0].colorStops.every(isDrawableColor)
+
+const fromLegacyOrientation = ({ type, value, unit }) =>
+  type === 'angular'
+    ? { type, value: 90 - value * DEGREES_PER_UNIT[unit], unit: 'deg' }
+    : { type, value: OPPOSITE_SIDES[value.toLowerCase()] || value }
 
 const gradientParser = css => {
   const gradients = parseGradients(css)
@@ -40,12 +105,21 @@ const gradientParser = css => {
         'Only a single linear-gradient with at least two colors is supported'
     })
   }
-  return gradients[0]
+
+  const { orientation, colorStops } = gradients[0]
+  const isLegacy = orientation && LEGACY_SYNTAX.test(css)
+
+  return {
+    orientation: isLegacy ? fromLegacyOrientation(orientation) : orientation,
+    colorStops
+  }
 }
 
 const positionsForSide = side => {
   const positions = SIDE_POSITIONS[side]
-  if (!positions) { throw new GradientError({ message: `Invalid orientation value: ${side}` }) }
+  if (!positions) {
+    throw new GradientError({ message: `Invalid orientation value: ${side}` })
+  }
   return positions
 }
 
@@ -58,7 +132,8 @@ const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
   }
 
   if (orientation.type === 'angular') {
-    const anglePI = orientation.value * (Math.PI / 180)
+    const degrees = orientation.value * DEGREES_PER_UNIT[orientation.unit]
+    const anglePI = degrees * (Math.PI / 180)
     positions.x1 = Math.round(50 + Math.sin(anglePI + Math.PI) * 50) + '%'
     positions.y1 = Math.round(50 + Math.cos(anglePI) * 50) + '%'
     positions.x2 = Math.round(50 + Math.sin(anglePI) * 50) + '%'
@@ -75,6 +150,28 @@ const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
     )
 }
 
+const toStopPaint = ({ type, value }) => {
+  switch (type) {
+    case 'rgb':
+    case 'rgba': {
+      const [r, g, b, alpha = 1] = value
+      return { stopColor: `rgb(${r},${g},${b})`, stopOpacity: Number(alpha) }
+    }
+
+    case 'hsl':
+    case 'hsla': {
+      const [h, s, l, alpha = 1] = value
+      return { stopColor: `hsl(${h},${s}%,${l}%)`, stopOpacity: Number(alpha) }
+    }
+
+    case 'hex':
+      return { stopColor: `#${value}` }
+
+    default:
+      return { stopColor: value }
+  }
+}
+
 module.exports = (css, props = {}) => {
   if (!css) return "<linearGradient id='lgrad' />"
 
@@ -83,33 +180,7 @@ module.exports = (css, props = {}) => {
 
   const getColorStops = (colorStop, index) => {
     const offset = (index / (colorStops.length - 1)) * 100 + '%'
-    let stopColor = 'rgb(0,0,0)'
-    let stopOpacity = 1.0
-
-    switch (colorStop.type) {
-      case 'rgb': {
-        const [r, g, b] = colorStop.value
-        stopColor = `rgb(${r},${g},${b})`
-        break
-      }
-
-      case 'rgba': {
-        const [r, g, b, a] = colorStop.value
-        stopColor = `rgb(${r},${g},${b})`
-        stopOpacity = Number(a)
-        break
-      }
-
-      case 'hex': {
-        stopColor = `#${colorStop.value}`
-        break
-      }
-
-      case 'literal': {
-        stopColor = colorStop.value
-        break
-      }
-    }
+    const { stopColor, stopOpacity = 1 } = toStopPaint(colorStop)
 
     return `<stop offset="${offset}" style="stop-color:${stopColor};stop-opacity:${stopOpacity}" />`
   }
