@@ -102,9 +102,15 @@ for (const css of [
   'repeating-linear-gradient(red, blue)',
   'radial-gradient(red, blue)',
   'linear-gradient(red)',
-  'linear-gradient(red, blue), linear-gradient(green, yellow)'
+  'linear-gradient(red, blue), linear-gradient(green, yellow)',
+  'linear-gradient(var(--brand), blue)',
+  'linear-gradient(red, blu)',
+  'linear-gradient(constructor, blue)',
+  '   '
 ]) {
-  test(`throw an error for a gradient it cannot draw: ${css}`, t => {
+  test(`throw an error for a gradient it cannot draw: ${JSON.stringify(
+    css
+  )}`, t => {
     const error = t.throws(() => svgLinearGradient(css))
     t.true(error instanceof GradientError)
   })
@@ -220,19 +226,6 @@ test('every color notation keeps its color and opacity', t => {
     t.deepEqual(stopsOf(svg), [stop, 'blue 1'], color)
   }
 })
-
-for (const css of [
-  'linear-gradient(var(--brand), blue)',
-  'linear-gradient(red, blu)',
-  'linear-gradient(constructor, blue)',
-  '   '
-]) {
-  test(`throw an error for a gradient it cannot draw: ${JSON.stringify(
-    css
-  )}`, t => {
-    t.throws(() => svgLinearGradient(css), { instanceOf: GradientError })
-  })
-}
 
 test('a vendor prefixed direction tolerates surrounding whitespace', t => {
   assertSameVector(
