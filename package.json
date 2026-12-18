@@ -2,7 +2,7 @@
   "name": "svg-gradient",
   "description": "Generate SVG linear and radial gradient markup from familiar CSS gradient syntax.",
   "homepage": "https://github.com/Kikobeats/svg-gradient",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "main": "src/index.js",
   "author": {
     "email": "josefrancisco.verdu@gmail.com",

@@ -1,3 +1,9 @@
+## 1.0.6 (2026-12-18)
+
+### Bug Fixes
+
+* **gradient:** draw corner and default directions, reject gradients it cannot draw ([#17](https://github.com/Kikobeats/svg-gradient/issues/17)) ([c1eb244](https://github.com/Kikobeats/svg-gradient/commit/c1eb244ecf79e5578017d89d9ab25aca870f2f03))
+
 ## 1.0.5 (2026-04-10)
 ## <small>1.0.4 (2026-01-22)</small>
 
