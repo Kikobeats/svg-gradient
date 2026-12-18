@@ -5,9 +5,20 @@ const whoops = require('whoops')
 
 const GradientError = whoops('GradientError')
 
-const gradientParser = css => {
+const DEFAULT_ORIENTATION = { type: 'directional', value: 'bottom' }
+
+const SIDE_POSITIONS = {
+  left: { x1: '100%' },
+  top: { y1: '100%' },
+  right: { x2: '100%' },
+  bottom: { y2: '100%' }
+}
+
+const MIN_COLOR_STOPS = 2
+
+const parseGradients = css => {
   try {
-    return GradientParser.parse(css)[0]
+    return GradientParser.parse(css)
   } catch (cause) {
     throw new GradientError({
       message: 'Invalid CSS gradient',
@@ -16,7 +27,29 @@ const gradientParser = css => {
   }
 }
 
-const positionsForOrientation = orientation => {
+const isDrawable = gradients =>
+  gradients.length === 1 &&
+  gradients[0].type === 'linear-gradient' &&
+  gradients[0].colorStops.length >= MIN_COLOR_STOPS
+
+const gradientParser = css => {
+  const gradients = parseGradients(css)
+  if (!isDrawable(gradients)) {
+    throw new GradientError({
+      message:
+        'Only a single linear-gradient with at least two colors is supported'
+    })
+  }
+  return gradients[0]
+}
+
+const positionsForSide = side => {
+  const positions = SIDE_POSITIONS[side]
+  if (!positions) { throw new GradientError({ message: `Invalid orientation value: ${side}` }) }
+  return positions
+}
+
+const positionsForOrientation = (orientation = DEFAULT_ORIENTATION) => {
   const positions = {
     x1: '0%',
     x2: '0%',
@@ -30,30 +63,16 @@ const positionsForOrientation = orientation => {
     positions.y1 = Math.round(50 + Math.cos(anglePI) * 50) + '%'
     positions.x2 = Math.round(50 + Math.sin(anglePI) * 50) + '%'
     positions.y2 = Math.round(50 + Math.cos(anglePI + Math.PI) * 50) + '%'
-  } else if (orientation.type === 'directional') {
-    switch (orientation.value) {
-      case 'left':
-        positions.x1 = '100%'
-        break
-
-      case 'top':
-        positions.y1 = '100%'
-        break
-
-      case 'right':
-        positions.x2 = '100%'
-        break
-
-      case 'bottom':
-        positions.y2 = '100%'
-        break
-
-      default:
-        throw new Error(`Invalid orientation value: ${orientation.value}`)
-    }
+    return positions
   }
 
-  return positions
+  return orientation.value
+    .toLowerCase()
+    .split(' ')
+    .reduce(
+      (acc, side) => Object.assign(acc, positionsForSide(side)),
+      positions
+    )
 }
 
 module.exports = (css, props = {}) => {
